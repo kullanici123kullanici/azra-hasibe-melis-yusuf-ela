@@ -1,0 +1,1852 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Süper Kahraman Kuzenler - Macera & Pasta Atölyesi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Fredoka', 'Quicksand', sans-serif;
+            background: linear-gradient(180deg, #7dd3fc 0%, #fbcfe8 55%, #fef08a 100%);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .bubble-btn {
+            transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.16), 0 8px 18px rgba(0, 0, 0, 0.12);
+        }
+        .bubble-btn:active {
+            transform: translateY(4px) scale(0.95);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.16), 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+        .hero-card {
+            transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .hero-card:hover {
+            transform: translateY(-4px) scale(1.02);
+        }
+        .hero-card.selected {
+            border-color: #facc15;
+            background: rgba(255, 255, 255, 0.99);
+            box-shadow: 0 0 0 5px rgba(250, 204, 21, 0.65), 0 12px 26px rgba(168, 85, 247, 0.28);
+            transform: scale(1.04);
+        }
+        @keyframes floatGentle {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: floatGentle 2.6s ease-in-out infinite;
+        }
+        @keyframes popScale {
+            0% { transform: scale(0.75); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popScale 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+        .scrollable-area {
+            touch-action: pan-y;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full">
+
+    <!-- Tam Ekran Oyun Tuvali -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- =========================================================================
+         ÜST BİLGİ PANELİ (HUD)
+         ========================================================================= -->
+    <div id="hud" class="hidden fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+        <!-- Sol: 1. Aşama Görev Göstergeleri -->
+        <div id="stage1Hud" class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+            <div class="bg-white/95 border-3 sm:border-4 border-amber-400 rounded-full px-2.5 sm:px-3.5 py-1 flex items-center gap-1 shadow-md">
+                <span class="text-base sm:text-xl">🐱</span>
+                <span id="catCount" class="text-xs sm:text-base font-bold text-amber-700">Kedi: 0/3</span>
+            </div>
+            <div class="bg-white/95 border-3 sm:border-4 border-emerald-400 rounded-full px-2.5 sm:px-3.5 py-1 flex items-center gap-1 shadow-md">
+                <span class="text-base sm:text-xl">✨</span>
+                <span id="flowerCount" class="text-xs sm:text-base font-bold text-emerald-700">Sihir: 0/5</span>
+            </div>
+            <div class="bg-white/95 border-3 sm:border-4 border-purple-400 rounded-full px-2.5 sm:px-3.5 py-1 flex items-center gap-1 shadow-md">
+                <span class="text-base sm:text-xl">🎈</span>
+                <span id="pranksterCount" class="text-xs sm:text-base font-bold text-purple-700">Şakacı: 0/3</span>
+            </div>
+            <div class="bg-white/95 border-3 sm:border-4 border-rose-400 rounded-full px-2.5 sm:px-3.5 py-1 flex items-center gap-1 shadow-md">
+                <span class="text-base sm:text-xl">🍓</span>
+                <span id="sweetCount" class="text-xs sm:text-base font-bold text-rose-600">Malzeme: 0</span>
+            </div>
+        </div>
+
+        <!-- Sol: 2. Aşama Pasta Atölyesi Sayacı -->
+        <div id="stage2Hud" class="hidden flex items-center gap-2 pointer-events-auto">
+            <div class="bg-white/95 border-4 border-pink-400 rounded-full px-4 py-1.5 flex items-center gap-2 shadow-md">
+                <span class="text-xl sm:text-2xl">🎂</span>
+                <span id="servedCount" class="text-sm sm:text-lg font-bold text-pink-600">İkram Edilen: 0</span>
+            </div>
+        </div>
+
+        <!-- Sağ: Aşama Geçişi, Ses ve Kuzen Seçimi -->
+        <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto ml-auto">
+            <button id="switchStageBtn" onclick="toggleStageManually()" class="bubble-btn bg-gradient-to-r from-pink-500 to-amber-400 border-3 sm:border-4 border-white text-white rounded-full px-3 sm:px-4 h-10 sm:h-11 flex items-center justify-center font-bold text-xs sm:text-sm shadow-md">
+                PASTA ATÖLYESİNE GEÇ 🎂
+            </button>
+            <button id="soundToggleBtn" onclick="toggleSound()" class="bubble-btn bg-amber-300 hover:bg-amber-400 border-3 sm:border-4 border-white text-purple-900 rounded-full px-2.5 sm:px-3.5 h-10 sm:h-11 flex items-center justify-center font-bold text-xs sm:text-sm">
+                🔊 Ses Açık
+            </button>
+            <button onclick="openMenu()" class="bubble-btn bg-purple-600 hover:bg-purple-700 border-3 sm:border-4 border-white text-white rounded-full px-3 sm:px-3.5 h-10 sm:h-11 flex items-center justify-center font-bold text-xs sm:text-sm">
+                👑 Kuzenler
+            </button>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         1. AŞAMA DOKUNMATİK KONTROLLERİ
+         ========================================================================= -->
+    <div id="stage1Controls" class="hidden fixed bottom-3 left-0 right-0 z-20 px-4 sm:px-8 flex items-end justify-between pointer-events-none">
+        <!-- Yukarı / Aşağı Uçuş Kontrolleri -->
+        <div class="flex flex-col gap-2 pointer-events-auto">
+            <button id="btnUp" class="bubble-btn bg-white/95 active:bg-purple-200 border-4 border-purple-400 rounded-3xl w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center text-2xl sm:text-3xl shadow-xl">
+                ⬆️
+            </button>
+            <button id="btnDown" class="bubble-btn bg-white/95 active:bg-purple-200 border-4 border-purple-400 rounded-3xl w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center text-2xl sm:text-3xl shadow-xl">
+                ⬇️
+            </button>
+        </div>
+
+        <!-- Orta Yardım Yazısı -->
+        <div class="hidden md:block bg-white/90 backdrop-blur-sm border-2 border-purple-300 text-purple-800 text-xs sm:text-sm font-bold px-4 py-1.5 rounded-full shadow">
+            💡 Ekrana dokunarak yukarı-aşağı uç, sağdaki "✨ SİHİR YAP!" butonuna bas!
+        </div>
+
+        <!-- Sağ: Büyük Sihir Yap Butonu -->
+        <div class="pointer-events-auto">
+            <button id="btnMagic" class="bubble-btn bg-gradient-to-b from-amber-300 via-pink-500 to-purple-600 border-4 border-white rounded-full px-6 py-4 sm:px-8 sm:py-5 flex items-center gap-2 text-white shadow-2xl">
+                <span class="text-2xl sm:text-3xl">✨</span>
+                <span class="text-base sm:text-xl font-bold tracking-wide">SİHİR YAP!</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         2. AŞAMA ARAYÜZÜ: SİHİRLİ PASTA AKADEMİSİ
+         ========================================================================= -->
+    <div id="stage2UI" class="hidden fixed inset-0 z-15 pt-14 sm:pt-16 pb-2.5 px-3 sm:px-6 flex flex-col justify-between pointer-events-none">
+        <!-- Üst Müşteri ve İstek Balonu -->
+        <div class="max-w-3xl w-full mx-auto bg-white/95 backdrop-blur-md border-4 border-pink-300 rounded-3xl p-2.5 sm:p-3.5 shadow-xl flex items-center justify-between gap-2 sm:gap-3 pointer-events-auto animate-pop">
+            <div class="flex items-center gap-2.5 sm:gap-3">
+                <div id="customerEmoji" class="text-3xl sm:text-5xl bg-amber-100 border-3 sm:border-4 border-amber-300 rounded-2xl p-1.5 sm:p-2 animate-float">
+                    🐱
+                </div>
+                <div>
+                    <div id="customerName" class="text-sm sm:text-lg font-bold text-purple-800">Kurtarılan Yavru Kedi</div>
+                    <div id="customerOrderText" class="text-xs sm:text-base font-semibold text-pink-600">
+                        "Bana rengarenk sihirli bir pasta yapar mısınız miyav?"
+                    </div>
+                </div>
+            </div>
+            <div id="bakeryStatusBadge" class="bg-amber-100 border-2 border-amber-400 text-amber-800 font-bold text-xs sm:text-sm px-3 py-1.5 rounded-2xl text-center">
+                Adım adım süsle! 🎂
+            </div>
+        </div>
+
+        <!-- Orta Kutlama Balonu -->
+        <div class="flex-1 flex items-end justify-center pb-1.5 pointer-events-none">
+            <div id="bakeryMessage" class="bg-white/95 border-3 border-purple-300 text-purple-800 font-bold text-xs sm:text-base px-4 py-1 rounded-full shadow-md text-center">
+                Aşağıdaki butonlara sırayla dokun ve harika bir pasta yap! ✨
+            </div>
+        </div>
+
+        <!-- Alt: 4 Adımlı Pasta Hazırlama Butonları + İkram Et -->
+        <div class="max-w-4xl w-full mx-auto bg-white/95 backdrop-blur-md border-4 border-purple-300 rounded-[2rem] p-2.5 sm:p-3.5 shadow-2xl pointer-events-auto">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mb-2.5">
+                <button onclick="addIngredient('rainbowLayer')" class="bubble-btn bg-gradient-to-b from-pink-100 to-purple-100 border-3 border-pink-400 rounded-2xl p-2 flex flex-col items-center">
+                    <span class="text-2xl sm:text-3xl">🌈</span>
+                    <span class="text-xs sm:text-sm font-bold text-purple-900">1. Kek Katı Ekle</span>
+                </button>
+                <button onclick="addIngredient('magicCream')" class="bubble-btn bg-gradient-to-b from-fuchsia-100 to-rose-100 border-3 border-fuchsia-400 rounded-2xl p-2 flex flex-col items-center">
+                    <span class="text-2xl sm:text-3xl">🧁</span>
+                    <span class="text-xs sm:text-sm font-bold text-fuchsia-900">2. Krema Sür</span>
+                </button>
+                <button onclick="addIngredient('iceCream')" class="bubble-btn bg-gradient-to-b from-sky-100 to-indigo-100 border-3 border-sky-400 rounded-2xl p-2 flex flex-col items-center">
+                    <span class="text-2xl sm:text-3xl">🍨</span>
+                    <span class="text-xs sm:text-sm font-bold text-sky-900">3. Sihirli Dondurma</span>
+                </button>
+                <button onclick="addIngredient('strawberry')" class="bubble-btn bg-gradient-to-b from-amber-100 to-rose-100 border-3 border-amber-400 rounded-2xl p-2 flex flex-col items-center">
+                    <span class="text-2xl sm:text-3xl">🍓</span>
+                    <span class="text-xs sm:text-sm font-bold text-rose-900">4. Süsle & Meyve Ekle</span>
+                </button>
+            </div>
+
+            <div class="flex items-center justify-center gap-3">
+                <button onclick="clearCake()" class="bubble-btn bg-gray-100 border-3 border-gray-300 text-gray-700 text-sm sm:text-base font-bold px-4 py-2 rounded-full">
+                    🔄 Temizle
+                </button>
+                <button onclick="serveDessert()" class="bubble-btn bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-500 border-4 border-white text-white text-base sm:text-xl font-bold px-8 py-2 sm:py-2.5 rounded-full shadow-xl">
+                    ✨ İKRAM ET!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         BAŞLANGIÇ EKRANI: SÜPER KAHRAMAN KUZENLER
+         ========================================================================= -->
+    <div id="startScreen" class="scrollable-area fixed inset-0 z-30 flex items-center justify-center p-2 sm:p-4 bg-gradient-to-b from-sky-300/80 via-pink-200/80 to-amber-100/85 backdrop-blur-sm overflow-y-auto">
+        <div class="max-w-6xl w-full bg-white/95 backdrop-blur-md border-4 border-pink-300 rounded-[2rem] p-3 sm:p-5 shadow-2xl text-center my-auto">
+            <!-- Ana Başlık -->
+            <div class="inline-block bg-gradient-to-r from-purple-600 via-pink-500 to-amber-500 text-white px-5 sm:px-8 py-1.5 sm:py-2 rounded-full border-4 border-amber-200 shadow-md mb-2 animate-float">
+                <h1 class="text-xl sm:text-3xl md:text-4xl font-bold tracking-wide drop-shadow">🦸‍♂️ SÜPER KAHRAMAN KUZENLER 🦸‍♀️</h1>
+            </div>
+
+            <!-- 5 Kuzenin Yan Yana Olduğu Sahne -->
+            <div class="max-w-4xl mx-auto mb-3 rounded-3xl overflow-hidden border-4 border-purple-200 shadow-inner">
+                <canvas id="groupStageCanvas" width="820" height="190" class="w-full h-36 sm:h-44 block"></canvas>
+            </div>
+
+            <p class="text-purple-800 text-xs sm:text-base font-semibold mb-2.5">
+                Takım liderini seç! 5 kuzen el ele verip şehri kurtarsın ve sihirli pastalar yapsın! 💖
+            </p>
+
+            <!-- 5 Kahraman Seçim Kartı -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3 mb-4">
+                <!-- 1. Unicorn Prensesi -->
+                <div id="card-0" onclick="selectHero(0)" class="hero-card selected cursor-pointer bg-purple-50 border-4 border-purple-300 rounded-3xl p-2 flex flex-col items-center">
+                    <canvas id="preview-0" width="140" height="145" class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-b from-sky-100 to-purple-100 mb-1"></canvas>
+                    <h2 class="text-xs sm:text-sm font-bold text-purple-800">Unicorn Prensesi</h2>
+                    <div class="mt-1 bg-purple-200 text-purple-900 text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full">
+                        🦄 Hızlı Uçuş & Tatlı Mıknatısı
+                    </div>
+                </div>
+
+                <!-- 2. Yıldızlı Kırmızı Prenses -->
+                <div id="card-1" onclick="selectHero(1)" class="hero-card cursor-pointer bg-rose-50 border-4 border-rose-300 rounded-3xl p-2 flex flex-col items-center">
+                    <canvas id="preview-1" width="140" height="145" class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-b from-sky-100 to-rose-100 mb-1"></canvas>
+                    <h2 class="text-xs sm:text-sm font-bold text-rose-700">Yıldızlı Kırmızı Prenses</h2>
+                    <div class="mt-1 bg-rose-200 text-rose-900 text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full">
+                        🌟 Yıldız Sihri & Süper Hız
+                    </div>
+                </div>
+
+                <!-- 3. Taçlı Prenses -->
+                <div id="card-2" onclick="selectHero(2)" class="hero-card cursor-pointer bg-fuchsia-50 border-4 border-fuchsia-300 rounded-3xl p-2 flex flex-col items-center">
+                    <canvas id="preview-2" width="140" height="145" class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-b from-sky-100 to-fuchsia-100 mb-1"></canvas>
+                    <h2 class="text-xs sm:text-sm font-bold text-fuchsia-800">Taçlı Prenses</h2>
+                    <div class="mt-1 bg-fuchsia-200 text-fuchsia-900 text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full">
+                        👑 Gökkuşağı Kalkanı & Şans
+                    </div>
+                </div>
+
+                <!-- 4. Ejderha Ninja -->
+                <div id="card-3" onclick="selectHero(3)" class="hero-card cursor-pointer bg-red-50 border-4 border-red-400 rounded-3xl p-2 flex flex-col items-center">
+                    <canvas id="preview-3" width="140" height="145" class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-b from-amber-100 to-red-100 mb-1"></canvas>
+                    <h2 class="text-xs sm:text-sm font-bold text-red-700">Ejderha Ninja</h2>
+                    <div class="mt-1 bg-red-200 text-red-900 text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full">
+                        🐉 Ejderha Hızı & Süper Zıplama
+                    </div>
+                </div>
+
+                <!-- 5. Sarı Kedi Prenses -->
+                <div id="card-4" onclick="selectHero(4)" class="hero-card cursor-pointer bg-amber-50 border-4 border-amber-400 rounded-3xl p-2 flex flex-col items-center col-span-2 sm:col-span-1">
+                    <canvas id="preview-4" width="140" height="145" class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-b from-sky-100 to-amber-100 mb-1"></canvas>
+                    <h2 class="text-xs sm:text-sm font-bold text-amber-700">Sarı Kedi Prenses</h2>
+                    <div class="mt-1 bg-amber-200 text-amber-900 text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full">
+                        🐱 Çıngırak Sihri (Kedi Kurtarır)
+                    </div>
+                </div>
+            </div>
+
+            <!-- Başlat Butonu -->
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-4">
+                <button onclick="startGame(1)" class="bubble-btn w-full sm:w-auto bg-gradient-to-r from-purple-600 via-pink-500 to-amber-500 border-4 border-white text-white text-lg sm:text-2xl font-bold px-10 py-3 rounded-full shadow-xl">
+                    OYUNA BAŞLA! 🚀
+                </button>
+                <button onclick="startGame(2)" class="bubble-btn w-full sm:w-auto bg-gradient-to-r from-amber-400 to-pink-500 border-4 border-white text-white text-sm sm:text-lg font-bold px-6 py-3 rounded-full shadow-xl">
+                    PASTA ATÖLYESİ 🎂
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         GÖREV TAMAMLANDI MODALI (1. Aşama -> 2. Aşama Geçişi)
+         ========================================================================= -->
+    <div id="stageTransitionModal" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-purple-900/50 backdrop-blur-sm">
+        <div class="max-w-md w-full bg-white border-4 border-amber-300 rounded-[2.5rem] p-6 text-center shadow-2xl animate-pop">
+            <div class="text-5xl mb-2">🎉🐱🌸🎈✨</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-purple-700 mb-2">GÖREV TAMAMLANDI!</h2>
+            <p class="text-base sm:text-lg text-pink-600 font-semibold mb-5">
+                ŞİMDİ PASTA YAPMA ZAMANI! Bütün yavru kediler kurtuldu ve çiçekler açtı!
+            </p>
+            <button onclick="enterStage2()" class="bubble-btn bg-gradient-to-r from-pink-500 to-amber-400 border-4 border-white text-white text-lg sm:text-xl font-bold px-8 py-3.5 rounded-full">
+                PASTA ATÖLYESİNE GİT 🎂
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* ============================================================================
+           SÜPER KAHRAMAN KUZENLER - OYUN MOTORU
+           ============================================================================ */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // ============================================================================
+        // WEB AUDIO API NEŞELİ SES MOTORU
+        // ============================================================================
+        let audioCtx = null;
+        let isMuted = false;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function toggleSound() {
+            isMuted = !isMuted;
+            document.getElementById('soundToggleBtn').textContent = isMuted ? '🔇 Ses Kapalı' : '🔊 Ses Açık';
+        }
+
+        function playTone(freq, type, duration, delay = 0, vol = 0.13) {
+            if (isMuted) return;
+            try {
+                initAudio();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime + delay);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(audioCtx.currentTime + delay);
+                osc.stop(audioCtx.currentTime + delay + duration);
+            } catch (e) {}
+        }
+
+        function sfxMagic() {
+            playTone(587.33, 'sine', 0.16, 0, 0.14);
+            playTone(880.00, 'triangle', 0.22, 0.06, 0.14);
+            playTone(1174.66, 'sine', 0.28, 0.12, 0.12);
+        }
+
+        function sfxMeow() {
+            playTone(740, 'sine', 0.14, 0, 0.14);
+            playTone(987, 'sine', 0.18, 0.07, 0.14);
+            playTone(698, 'sine', 0.22, 0.15, 0.12);
+        }
+
+        function sfxPop() {
+            playTone(440, 'sine', 0.09, 0, 0.15);
+            playTone(780, 'triangle', 0.14, 0.04, 0.15);
+        }
+
+        function sfxRescue() {
+            playTone(523.25, 'sine', 0.14, 0, 0.15);
+            playTone(659.25, 'sine', 0.14, 0.08, 0.15);
+            playTone(783.99, 'sine', 0.14, 0.16, 0.15);
+            playTone(1046.50, 'triangle', 0.30, 0.24, 0.16);
+        }
+
+        function sfxFanfare() {
+            [523.25, 659.25, 783.99, 1046.50, 987.77, 1046.50, 1318.51].forEach((n, i) => {
+                playTone(n, 'triangle', 0.24, i * 0.11, 0.16);
+            });
+        }
+
+        /* ============================================================================
+           5 SÜPER KAHRAMAN KUZEN VEKTÖR ÇİZİM MOTORU
+           ============================================================================ */
+        function drawHeroCharacter(targetCtx, heroIndex, x, y, scale, facing, isFlying, magicPulse, time) {
+            targetCtx.save();
+            targetCtx.translate(x, y);
+            targetCtx.scale(scale * facing, scale);
+
+            const floatBob = Math.sin(time * 4 + heroIndex) * (isFlying ? 4.5 : 1.8);
+            targetCtx.translate(0, floatBob);
+
+            // 1. UÇAN SÜPER KAHRAMAN PELERİNİ
+            const capeColors = [
+                ['#a855f7', '#ec4899'], // 0: Unicorn Prensesi (Mor & Pembe)
+                ['#f43f5e', '#fbbf24'], // 1: Yıldızlı Kırmızı Prenses (Kırmızı & Altın)
+                ['#7e22ce', '#f472b6'], // 2: Taçlı Prenses (Magenta & Mor)
+                ['#dc2626', '#facc15'], // 3: Ejderha Ninja (Ateş Kırmızısı & Altın)
+                ['#facc15', '#fb923c']  // 4: Sarı Kedi Prenses (Parlak Sarı & Turuncu)
+            ];
+            const capeWave = Math.sin(time * 7 + heroIndex) * (isFlying ? 11 : 4);
+            const capeGrad = targetCtx.createLinearGradient(-34, -10, -8, 48);
+            capeGrad.addColorStop(0, capeColors[heroIndex][0]);
+            capeGrad.addColorStop(1, capeColors[heroIndex][1]);
+
+            targetCtx.fillStyle = capeGrad;
+            targetCtx.beginPath();
+            targetCtx.moveTo(-10, -10);
+            targetCtx.quadraticCurveTo(-36 - (isFlying ? 13 : 4), 15 + capeWave, -42 - (isFlying ? 15 : 4), 45 + capeWave);
+            targetCtx.lineTo(14, 42 + capeWave * 0.4);
+            targetCtx.lineTo(10, -10);
+            targetCtx.closePath();
+            targetCtx.fill();
+
+            targetCtx.fillStyle = '#fef9c3';
+            targetCtx.beginPath();
+            targetCtx.arc(-27, 22 + capeWave * 0.6, 2.1, 0, Math.PI * 2);
+            targetCtx.arc(-33, 34 + capeWave * 0.8, 1.7, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            // 2. ARKA SAÇLAR
+            if (heroIndex === 0 || heroIndex === 2 || heroIndex === 4) {
+                const hairShade = heroIndex === 0 ? '#4a2c18' : (heroIndex === 2 ? '#3b2113' : '#432616');
+                targetCtx.fillStyle = hairShade;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-22, -26);
+                targetCtx.bezierCurveTo(-31, -2, -29, 20, -24, 34);
+                targetCtx.quadraticCurveTo(-12, 37, 0, 34);
+                targetCtx.quadraticCurveTo(12, 37, 24, 34);
+                targetCtx.bezierCurveTo(29, 20, 31, -2, 22, -26);
+                targetCtx.closePath();
+                targetCtx.fill();
+            } else if (heroIndex === 1) {
+                targetCtx.fillStyle = '#2d1810';
+                targetCtx.beginPath();
+                targetCtx.arc(0, -45, 13.5, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#e11d48';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-5, -45);
+                targetCtx.lineTo(-17, -53);
+                targetCtx.lineTo(-13, -39);
+                targetCtx.closePath();
+                targetCtx.fill();
+            } else if (heroIndex === 3) {
+                targetCtx.fillStyle = '#2a1810';
+                targetCtx.beginPath();
+                targetCtx.arc(0, -26, 16.5, Math.PI * 0.85, Math.PI * 2.15);
+                targetCtx.fill();
+            }
+
+            // 3. KOSTÜMLER & AKSESUARLAR
+            if (heroIndex === 0) {
+                // === 1. UNICORN PRENSESİ ===
+                drawPrincessLegsAndShoes(targetCtx, '#854d0e');
+
+                targetCtx.fillStyle = '#7e22ce';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-14, 10); targetCtx.lineTo(-35, 48);
+                targetCtx.lineTo(35, 48); targetCtx.lineTo(14, 10);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#f9a8d4';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-7, 10); targetCtx.lineTo(-16, 48);
+                targetCtx.lineTo(16, 48); targetCtx.lineTo(7, 10);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.strokeStyle = '#facc15';
+                targetCtx.lineWidth = 2;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-7, 10); targetCtx.lineTo(-16, 48);
+                targetCtx.moveTo(7, 10); targetCtx.lineTo(16, 48);
+                targetCtx.stroke();
+
+                targetCtx.fillStyle = '#6b21a8';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-14, -8); targetCtx.lineTo(14, -8);
+                targetCtx.lineTo(11, 11); targetCtx.lineTo(-11, 11);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.strokeStyle = '#f472b6';
+                targetCtx.lineWidth = 2;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-7, -4); targetCtx.lineTo(7, 3);
+                targetCtx.moveTo(7, -4); targetCtx.lineTo(-7, 3);
+                targetCtx.moveTo(-7, 3); targetCtx.lineTo(7, 9);
+                targetCtx.moveTo(7, 3); targetCtx.lineTo(-7, 9);
+                targetCtx.stroke();
+
+                targetCtx.fillStyle = '#7e22ce';
+                targetCtx.beginPath();
+                targetCtx.arc(-17, -4, 7, 0, Math.PI * 2);
+                targetCtx.arc(17, -4, 7, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#f8d0bc';
+                targetCtx.fillRect(-20, 2, 5, 13);
+                targetCtx.fillRect(15, 2, 5, 13);
+                drawMagicBracelet(targetCtx, -17.5, 12, '#facc15', '#ec4899', magicPulse, time);
+                drawMagicBracelet(targetCtx, 17.5, 12, '#facc15', '#ec4899', magicPulse, time);
+
+                // Kucağındaki Pembe Yeleli Beyaz Unicorn Peluşu
+                targetCtx.save();
+                targetCtx.translate(-12, 16 + Math.sin(time * 5) * 1.5);
+                targetCtx.fillStyle = '#ffffff';
+                targetCtx.beginPath();
+                targetCtx.ellipse(0, 4, 11, 7, 0, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.beginPath();
+                targetCtx.arc(-8, -4, 6.5, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.fillStyle = '#ec4899';
+                targetCtx.beginPath();
+                targetCtx.arc(-4, -8, 4, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.fillStyle = '#38bdf8';
+                targetCtx.beginPath();
+                targetCtx.arc(11, 3, 4.5, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.fillStyle = '#facc15';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-10, -9); targetCtx.lineTo(-15, -17); targetCtx.lineTo(-13, -8);
+                targetCtx.fill();
+                targetCtx.fillStyle = '#1e1b4b';
+                targetCtx.beginPath();
+                targetCtx.arc(-10, -4, 1.3, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.restore();
+
+            } else if (heroIndex === 1) {
+                // === 2. YILDIZLI KIRMIZI PRENSES ===
+                drawPrincessLegsAndShoes(targetCtx, '#991b1b');
+
+                const redGrad = targetCtx.createLinearGradient(0, 8, 0, 49);
+                redGrad.addColorStop(0, '#dc2626');
+                redGrad.addColorStop(1, '#991b1b');
+                targetCtx.fillStyle = redGrad;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-13, 9);
+                targetCtx.quadraticCurveTo(-37, 25, -36, 49);
+                targetCtx.lineTo(36, 49);
+                targetCtx.quadraticCurveTo(37, 25, 13, 9);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#b91c1c';
+                targetCtx.fillRect(-13, -6, 26, 16);
+                targetCtx.fillStyle = '#ef4444';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-21, -7, 42, 8, 4);
+                targetCtx.fill();
+                targetCtx.fillStyle = '#facc15';
+                targetCtx.fillRect(-12, 8, 24, 3);
+
+                targetCtx.fillStyle = '#f8d0bc';
+                targetCtx.fillRect(-20, 1, 5, 15);
+                targetCtx.save();
+                targetCtx.translate(17, 1);
+                targetCtx.rotate(-0.45);
+                targetCtx.fillRect(-2.5, -16, 5, 16);
+                drawMagicBracelet(targetCtx, 0, -12, '#facc15', '#38bdf8', magicPulse, time);
+                targetCtx.fillStyle = '#fef08a';
+                targetCtx.fillRect(-1.5, -34, 3, 20);
+                const wandGlow = 8 + Math.sin(time * 8) * 2.5 + (magicPulse ? 8 : 0);
+                targetCtx.fillStyle = 'rgba(253, 224, 71, 0.45)';
+                targetCtx.beginPath();
+                targetCtx.arc(0, -36, wandGlow, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.fillStyle = '#f472b6';
+                targetCtx.beginPath();
+                targetCtx.arc(0, -36, 5.5, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.restore();
+                drawMagicBracelet(targetCtx, -17.5, 12, '#facc15', '#38bdf8', magicPulse, time);
+
+            } else if (heroIndex === 2) {
+                // === 3. TAÇLI PRENSES + MİNİK UÇAN MAVİ PEGASUS ===
+                drawPrincessLegsAndShoes(targetCtx, '#7e22ce');
+
+                targetCtx.fillStyle = '#6b21a8';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-13, 10); targetCtx.lineTo(-35, 49);
+                targetCtx.lineTo(35, 49); targetCtx.lineTo(13, 10);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#fbcfe8';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-5, 10); targetCtx.lineTo(-17, 49);
+                targetCtx.lineTo(17, 49); targetCtx.lineTo(5, 10);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#4a044e';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-14, -7); targetCtx.lineTo(14, -7);
+                targetCtx.lineTo(11, 11); targetCtx.lineTo(-11, 11);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#f472b6';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-8, -6); targetCtx.lineTo(8, -6);
+                targetCtx.lineTo(5, 11); targetCtx.lineTo(-5, 11);
+                targetCtx.closePath();
+                targetCtx.fill();
+                targetCtx.strokeStyle = '#facc15';
+                targetCtx.lineWidth = 1.6;
+                targetCtx.stroke();
+
+                targetCtx.fillStyle = '#581c87';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-21, -9); targetCtx.lineTo(0, -4); targetCtx.lineTo(21, -9);
+                targetCtx.lineTo(17, -1); targetCtx.lineTo(0, -3); targetCtx.lineTo(-17, -1);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#6b21a8';
+                targetCtx.fillRect(-19.5, 4, 6, 14);
+                targetCtx.fillRect(13.5, 4, 6, 14);
+                drawMagicBracelet(targetCtx, -16.5, 13, '#38bdf8', '#facc15', magicPulse, time);
+                drawMagicBracelet(targetCtx, 16.5, 13, '#38bdf8', '#facc15', magicPulse, time);
+
+                // Yanında süzülen minik mavi kanatlı Pegasus
+                targetCtx.save();
+                targetCtx.translate(27, -2 + Math.sin(time * 6) * 4);
+                targetCtx.fillStyle = '#7dd3fc';
+                targetCtx.beginPath();
+                targetCtx.ellipse(0, 3, 7, 4.5, 0, 0, Math.PI * 2);
+                targetCtx.arc(5, -2, 4.2, 0, Math.PI * 2);
+                targetCtx.fill();
+                // Beyaz kanat
+                targetCtx.fillStyle = '#ffffff';
+                targetCtx.beginPath();
+                targetCtx.ellipse(-1, -1, 5, 2.8, -0.4, 0, Math.PI * 2);
+                targetCtx.fill();
+                // Mor yele
+                targetCtx.fillStyle = '#a855f7';
+                targetCtx.beginPath();
+                targetCtx.arc(3, -5, 2.6, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.restore();
+
+            } else if (heroIndex === 3) {
+                // === 4. EJDERHA NİNJA ===
+                targetCtx.fillStyle = '#b91c1c';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-13, 12, 11, 36, 4);
+                targetCtx.roundRect(2, 12, 11, 36, 4);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#18181b';
+                targetCtx.fillRect(-13, 28, 11, 6);
+                targetCtx.fillRect(2, 28, 11, 6);
+
+                targetCtx.fillStyle = '#09090b';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-14, 46, 12, 9, 4);
+                targetCtx.roundRect(2, 46, 12, 9, 4);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#dc2626';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-15, -8, 30, 26, 5);
+                targetCtx.fill();
+
+                targetCtx.strokeStyle = '#18181b';
+                targetCtx.lineWidth = 3.2;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-11, -8); targetCtx.lineTo(8, 10);
+                targetCtx.moveTo(11, -8); targetCtx.lineTo(-8, 10);
+                targetCtx.stroke();
+
+                // Altın Ejderha Amblemi
+                targetCtx.fillStyle = '#facc15';
+                targetCtx.beginPath();
+                targetCtx.arc(5, 1, 4.2, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.strokeStyle = '#facc15';
+                targetCtx.lineWidth = 1.8;
+                targetCtx.beginPath();
+                targetCtx.moveTo(3, -3); targetCtx.quadraticCurveTo(9, -5, 8, 2);
+                targetCtx.quadraticCurveTo(3, 6, 7, 8);
+                targetCtx.stroke();
+
+                targetCtx.fillStyle = '#991b1b';
+                targetCtx.fillRect(-15.5, 10, 31, 6);
+                targetCtx.fillStyle = '#dc2626';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-4, 15); targetCtx.lineTo(-8, 28); targetCtx.lineTo(-2, 28);
+                targetCtx.moveTo(2, 15); targetCtx.lineTo(1, 29); targetCtx.lineTo(7, 29);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#dc2626';
+                targetCtx.fillRect(-21, -6, 6, 15);
+                targetCtx.fillRect(15, -6, 6, 15);
+                targetCtx.fillStyle = '#18181b';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-21.5, 8, 7, 9, 3);
+                targetCtx.roundRect(14.5, 8, 7, 9, 3);
+                targetCtx.fill();
+
+                drawMagicBracelet(targetCtx, -18, 9, '#facc15', '#ef4444', magicPulse, time);
+                drawMagicBracelet(targetCtx, 18, 9, '#facc15', '#ef4444', magicPulse, time);
+
+            } else if (heroIndex === 4) {
+                // === 5. SARI KEDİ PRENSES (Zarif Sarı-Beyaz Prenses Elbiseli!) ===
+                drawPrincessLegsAndShoes(targetCtx, '#eab308');
+
+                const yellowSkirtGrad = targetCtx.createLinearGradient(0, 10, 0, 49);
+                yellowSkirtGrad.addColorStop(0, '#facc15');
+                yellowSkirtGrad.addColorStop(1, '#eab308');
+                targetCtx.fillStyle = yellowSkirtGrad;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-14, 10);
+                targetCtx.quadraticCurveTo(-37, 26, -36, 49);
+                targetCtx.lineTo(36, 49);
+                targetCtx.quadraticCurveTo(37, 26, 14, 10);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#ffffff';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-6, 10);
+                targetCtx.lineTo(-17, 49);
+                targetCtx.lineTo(17, 49);
+                targetCtx.lineTo(6, 10);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.strokeStyle = '#f59e0b';
+                targetCtx.lineWidth = 1.8;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-6, 10); targetCtx.lineTo(-17, 49);
+                targetCtx.moveTo(6, 10); targetCtx.lineTo(17, 49);
+                targetCtx.stroke();
+
+                targetCtx.fillStyle = '#eab308';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-14, -8); targetCtx.lineTo(14, -8);
+                targetCtx.lineTo(11, 11); targetCtx.lineTo(-11, 11);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#ffffff';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-9, -8);
+                targetCtx.quadraticCurveTo(0, -1, 9, -8);
+                targetCtx.lineTo(6, 5);
+                targetCtx.lineTo(-6, 5);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                // Yakasında Pembe Kurdele Fiyonk ve Altın Çıngırak
+                targetCtx.fillStyle = '#f472b6';
+                targetCtx.beginPath();
+                targetCtx.moveTo(0, -6); targetCtx.lineTo(-8, -10); targetCtx.lineTo(-8, -2);
+                targetCtx.moveTo(0, -6); targetCtx.lineTo(8, -10); targetCtx.lineTo(8, -2);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#facc15';
+                targetCtx.strokeStyle = '#b45309';
+                targetCtx.lineWidth = 1;
+                targetCtx.beginPath();
+                targetCtx.arc(0, -3.5, 3.2, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.stroke();
+
+                // Zarif Karpuz Kollar + İnci Beyazı Prenses Eldivenleri
+                targetCtx.fillStyle = '#facc15';
+                targetCtx.beginPath();
+                targetCtx.arc(-17, -4, 6.8, 0, Math.PI * 2);
+                targetCtx.arc(17, -4, 6.8, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#f8d0bc';
+                targetCtx.fillRect(-19.5, 1, 5, 5);
+                targetCtx.fillRect(14.5, 1, 5, 5);
+
+                targetCtx.fillStyle = '#ffffff';
+                targetCtx.strokeStyle = '#fde047';
+                targetCtx.lineWidth = 1;
+                targetCtx.beginPath();
+                targetCtx.roundRect(-20, 6, 6, 12, 2.5);
+                targetCtx.roundRect(14, 6, 6, 12, 2.5);
+                targetCtx.fill();
+                targetCtx.stroke();
+
+                drawMagicBracelet(targetCtx, -17, 13, '#f472b6', '#facc15', magicPulse, time);
+                drawMagicBracelet(targetCtx, 17, 13, '#f472b6', '#facc15', magicPulse, time);
+            }
+
+            // 4. YÜZ VE İRİ IŞILTILI GÖZLER
+            targetCtx.fillStyle = '#f8d0bc';
+            targetCtx.fillRect(-4, -15, 8, 8);
+
+            targetCtx.fillStyle = '#fde0d0';
+            targetCtx.beginPath();
+            targetCtx.ellipse(0, -25, 15.5, 17, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            targetCtx.fillStyle = heroIndex === 3 ? 'rgba(251, 146, 60, 0.25)' : 'rgba(244, 114, 182, 0.36)';
+            targetCtx.beginPath();
+            targetCtx.ellipse(-9, -21, 3.7, 2.2, 0, 0, Math.PI * 2);
+            targetCtx.ellipse(9, -21, 3.7, 2.2, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            [-6.2, 6.2].forEach(ex => {
+                targetCtx.fillStyle = '#ffffff';
+                targetCtx.beginPath();
+                targetCtx.ellipse(ex, -25, 3.7, 4.2, 0, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#2b160c';
+                targetCtx.beginPath();
+                targetCtx.arc(ex + 0.4, -25, 2.5, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#ffffff';
+                targetCtx.beginPath();
+                targetCtx.arc(ex + 1.1, -26.2, 1.05, 0, Math.PI * 2);
+                targetCtx.fill();
+            });
+
+            targetCtx.strokeStyle = '#2b160c';
+            targetCtx.lineWidth = 1.5;
+            targetCtx.beginPath();
+            targetCtx.moveTo(-10, -30.5); targetCtx.quadraticCurveTo(-6, -32, -2.5, -30.5);
+            targetCtx.moveTo(2.5, -30.5); targetCtx.quadraticCurveTo(6, -32, 10, -30.5);
+            targetCtx.stroke();
+
+            targetCtx.strokeStyle = heroIndex === 3 ? '#b91c1c' : '#be185d';
+            targetCtx.lineWidth = 1.8;
+            targetCtx.beginPath();
+            targetCtx.arc(0, -18.5, 4.3, 0.15 * Math.PI, 0.85 * Math.PI);
+            targetCtx.stroke();
+
+            // 5. ÖN SAÇLAR, TAÇLAR VE NİNJA BANDI
+            if (heroIndex === 0) {
+                targetCtx.fillStyle = '#4a2c18';
+                targetCtx.beginPath();
+                targetCtx.moveTo(0, -42);
+                targetCtx.quadraticCurveTo(-16, -40, -17, -18);
+                targetCtx.lineTo(-14, -22);
+                targetCtx.quadraticCurveTo(-11, -34, 0, -37);
+                targetCtx.quadraticCurveTo(11, -34, 14, -22);
+                targetCtx.lineTo(17, -18);
+                targetCtx.quadraticCurveTo(16, -40, 0, -42);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#e879f9';
+                targetCtx.beginPath();
+                targetCtx.arc(-11, -34, 3.2, 0, Math.PI * 2);
+                targetCtx.fill();
+
+            } else if (heroIndex === 1) {
+                targetCtx.fillStyle = '#2d1810';
+                targetCtx.beginPath();
+                targetCtx.arc(0, -31, 16, Math.PI, Math.PI * 2);
+                targetCtx.fill();
+
+                targetCtx.strokeStyle = '#2d1810';
+                targetCtx.lineWidth = 2.6;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-12, -33); targetCtx.bezierCurveTo(-19, -25, -12, -18, -16, -11);
+                targetCtx.moveTo(12, -33); targetCtx.bezierCurveTo(19, -25, 12, -18, 16, -11);
+                targetCtx.stroke();
+
+            } else if (heroIndex === 2) {
+                targetCtx.fillStyle = '#3b2113';
+                targetCtx.beginPath();
+                targetCtx.moveTo(0, -41);
+                targetCtx.quadraticCurveTo(-17, -39, -18, -17);
+                targetCtx.lineTo(-14, -23);
+                targetCtx.quadraticCurveTo(-10, -34, 0, -36);
+                targetCtx.quadraticCurveTo(10, -34, 14, -23);
+                targetCtx.lineTo(18, -17);
+                targetCtx.quadraticCurveTo(17, -39, 0, -41);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#facc15';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-10, -39); targetCtx.lineTo(-8, -47);
+                targetCtx.lineTo(-4, -42); targetCtx.lineTo(0, -50);
+                targetCtx.lineTo(4, -42); targetCtx.lineTo(8, -47);
+                targetCtx.lineTo(10, -39);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+            } else if (heroIndex === 3) {
+                targetCtx.fillStyle = '#2a1810';
+                targetCtx.beginPath();
+                targetCtx.arc(0, -32, 16.5, Math.PI * 0.95, Math.PI * 2.05);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#dc2626';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-16, -37.5, 32, 7.5, 3);
+                targetCtx.fill();
+
+                targetCtx.beginPath();
+                targetCtx.moveTo(-15, -34);
+                targetCtx.lineTo(-24, -30 + Math.sin(time * 8) * 3);
+                targetCtx.lineTo(-22, -37 + Math.sin(time * 8) * 3);
+                targetCtx.fill();
+
+                targetCtx.strokeStyle = '#facc15';
+                targetCtx.lineWidth = 1.6;
+                targetCtx.beginPath();
+                targetCtx.moveTo(0, -36.5); targetCtx.lineTo(0, -34);
+                targetCtx.moveTo(-3, -35.8); targetCtx.lineTo(-1.5, -34.2);
+                targetCtx.moveTo(3, -35.8); targetCtx.lineTo(1.5, -34.2);
+                targetCtx.moveTo(-4, -33.8); targetCtx.lineTo(4, -33.8);
+                targetCtx.moveTo(-1.5, -33.8); targetCtx.lineTo(-3.5, -31);
+                targetCtx.moveTo(1.5, -33.8); targetCtx.lineTo(3.5, -31);
+                targetCtx.stroke();
+
+            } else if (heroIndex === 4) {
+                targetCtx.fillStyle = '#432616';
+                targetCtx.beginPath();
+                targetCtx.moveTo(0, -42);
+                targetCtx.quadraticCurveTo(-17, -40, -18, -17);
+                targetCtx.lineTo(-14, -22);
+                targetCtx.quadraticCurveTo(-11, -34, 0, -37);
+                targetCtx.quadraticCurveTo(11, -34, 14, -22);
+                targetCtx.lineTo(18, -17);
+                targetCtx.quadraticCurveTo(17, -40, 0, -42);
+                targetCtx.fill();
+
+                // Zarif Altın & Pembe Kedi Kulaklı Prenses Tacı
+                targetCtx.strokeStyle = '#facc15';
+                targetCtx.lineWidth = 2.6;
+                targetCtx.beginPath();
+                targetCtx.arc(0, -30, 14.5, Math.PI * 1.18, Math.PI * 1.82);
+                targetCtx.stroke();
+
+                targetCtx.fillStyle = '#facc15';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-12, -38); targetCtx.lineTo(-10, -50); targetCtx.lineTo(-3, -41);
+                targetCtx.closePath();
+                targetCtx.fill();
+                targetCtx.fillStyle = '#f472b6';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-10.5, -39.5); targetCtx.lineTo(-9.5, -46.5); targetCtx.lineTo(-5, -41);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#facc15';
+                targetCtx.beginPath();
+                targetCtx.moveTo(12, -38); targetCtx.lineTo(10, -50); targetCtx.lineTo(3, -41);
+                targetCtx.closePath();
+                targetCtx.fill();
+                targetCtx.fillStyle = '#f472b6';
+                targetCtx.beginPath();
+                targetCtx.moveTo(10.5, -39.5); targetCtx.lineTo(9.5, -46.5); targetCtx.lineTo(5, -41);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#ec4899';
+                targetCtx.beginPath();
+                targetCtx.arc(0, -44, 2.3, 0, Math.PI * 2);
+                targetCtx.fill();
+            }
+
+            targetCtx.restore();
+        }
+
+        function drawPrincessLegsAndShoes(targetCtx, shoeColor) {
+            targetCtx.fillStyle = '#f8d0bc';
+            targetCtx.fillRect(-10, 38, 6, 13);
+            targetCtx.fillRect(4, 38, 6, 13);
+            targetCtx.fillStyle = shoeColor;
+            targetCtx.beginPath();
+            targetCtx.roundRect(-12, 46, 10, 9, 4);
+            targetCtx.roundRect(2, 46, 10, 9, 4);
+            targetCtx.fill();
+        }
+
+        function drawMagicBracelet(targetCtx, bx, by, color1, color2, isPulsing, time) {
+            targetCtx.save();
+            const glowR = isPulsing ? 11 : 6 + Math.sin(time * 8) * 1.5;
+            targetCtx.fillStyle = isPulsing ? 'rgba(250, 204, 21, 0.7)' : 'rgba(250, 204, 21, 0.35)';
+            targetCtx.beginPath();
+            targetCtx.arc(bx, by, glowR, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            targetCtx.fillStyle = color1;
+            targetCtx.beginPath();
+            targetCtx.roundRect(bx - 3.5, by - 2, 7, 4, 2);
+            targetCtx.fill();
+
+            targetCtx.fillStyle = color2;
+            targetCtx.beginPath();
+            targetCtx.arc(bx, by, 2, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.restore();
+        }
+
+        function renderHeroPreviews() {
+            for (let i = 0; i < 5; i++) {
+                const pCanvas = document.getElementById(`preview-${i}`);
+                if (!pCanvas) continue;
+                const pCtx = pCanvas.getContext('2d');
+                pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+
+                pCtx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                [[22, 24], [118, 30], [18, 102], [120, 108]].forEach(([sx, sy]) => {
+                    pCtx.beginPath();
+                    pCtx.arc(sx, sy, 3.6, 0, Math.PI * 2);
+                    pCtx.fill();
+                });
+
+                drawHeroCharacter(pCtx, i, 73, 80, 1.24, 1, true, false, 0.7);
+            }
+        }
+
+        /* ============================================================================
+           BAŞLANGIÇ SAHNESİ: ŞATO, PASTA TEZGAHI VE 5 KUZEN YAN YANA
+           ============================================================================ */
+        function drawStartGroupBanner() {
+            const gCanvas = document.getElementById('groupStageCanvas');
+            if (!gCanvas) return;
+            const gCtx = gCanvas.getContext('2d');
+            const w = gCanvas.width;
+            const h = gCanvas.height;
+
+            const sky = gCtx.createLinearGradient(0, 0, 0, h);
+            sky.addColorStop(0, '#7dd3fc');
+            sky.addColorStop(0.65, '#fbcfe8');
+            sky.addColorStop(1, '#fef08a');
+            gCtx.fillStyle = sky;
+            gCtx.fillRect(0, 0, w, h);
+
+            // Sağda Gökkuşağı Şatosu
+            gCtx.save();
+            const rbCols = ['rgba(244,63,94,0.3)', 'rgba(251,146,60,0.3)', 'rgba(250,204,21,0.3)', 'rgba(52,211,153,0.3)', 'rgba(56,189,248,0.3)', 'rgba(168,85,247,0.3)'];
+            rbCols.forEach((col, i) => {
+                gCtx.strokeStyle = col;
+                gCtx.lineWidth = 7;
+                gCtx.beginPath();
+                gCtx.arc(w - 115, h - 25, 130 - i * 7, Math.PI, 0);
+                gCtx.stroke();
+            });
+            // Minik şato silüeti
+            gCtx.fillStyle = '#f9a8d4';
+            gCtx.fillRect(w - 140, h - 95, 50, 70);
+            gCtx.fillStyle = '#9333ea';
+            gCtx.beginPath();
+            gCtx.moveTo(w - 145, h - 95); gCtx.lineTo(w - 115, h - 128); gCtx.lineTo(w - 85, h - 95);
+            gCtx.fill();
+            gCtx.restore();
+
+            // Solda Sevimli Pasta Tezgahı
+            gCtx.save();
+            gCtx.fillStyle = '#fde68a';
+            gCtx.fillRect(28, h - 85, 76, 60);
+            // Çizgili pembe-beyaz tente
+            for (let s = 0; s < 6; s++) {
+                gCtx.fillStyle = s % 2 === 0 ? '#f472b6' : '#ffffff';
+                gCtx.fillRect(22 + s * 14.5, h - 102, 14.5, 18);
+            }
+            gCtx.font = '24px Fredoka, sans-serif';
+            gCtx.fillText('🧁', 54, h - 55);
+            gCtx.restore();
+
+            // Çimen Zemini
+            gCtx.fillStyle = '#4ade80';
+            gCtx.fillRect(0, h - 26, w, 26);
+
+            // 5 Kuzen Ortada Yan Yana!
+            const positions = [190, 298, 410, 522, 630];
+            positions.forEach((px, idx) => {
+                const facing = idx >= 3 ? -1 : 1;
+                drawHeroCharacter(gCtx, idx, px, h - 78, 1.04, facing, true, idx === selectedHero, globalTime);
+            });
+        }
+
+        /* ============================================================================
+           OYUN DURUMU VE 2 AŞAMALI YÖNETİM
+           ============================================================================ */
+        let currentStage = 0; // 0: Başlangıç Ekranı, 1: Şehir Kurtarma, 2: Pasta Akademisi
+        let selectedHero = 0;
+        let globalTime = 0;
+
+        let groundY = 500;
+        let scrollSpeed = 3.2;
+
+        const player = {
+            x: 220,
+            y: 250,
+            vy: 0,
+            facing: 1,
+            isFlying: true,
+            magicTimer: 0
+        };
+
+        const companions = [
+            { x: 175, y: 250 },
+            { x: 132, y: 250 },
+            { x: 90,  y: 250 },
+            { x: 48,  y: 250 }
+        ];
+
+        let worldObjects = [];
+        let floatingPopups = [];
+        let particles = [];
+
+        let catsRescued = 0;
+        let flowersBloomed = 0;
+        let prankstersStopped = 0;
+        let sweetsCollected = 0;
+        let stage1CompletedShown = false;
+
+        // 2. Aşama: Pasta Akademisi Durumu
+        const customers = [
+            {
+                emoji: '🐱',
+                name: 'Kurtarılan Yavru Kedi',
+                orderText: '"Bana gökkuşağı katlı, çilekli bir pasta yapar mısınız miyav?"'
+            },
+            {
+                emoji: '🐰',
+                name: 'Neşeli Bahçe Tavşanı',
+                orderText: '"Sihirli kremalı ve dondurmalı harika bir pasta isterim!"'
+            },
+            {
+                emoji: '🦄',
+                name: 'Mavi Kanatlı Pegasus',
+                orderText: '"Üzeri çilekli ve bol yıldızlı bir kutlama pastası harika olur!"'
+            },
+            {
+                emoji: '🐶',
+                name: 'Tatlı Yavru Köpek',
+                orderText: '"Bütün malzemelerden olan dev bir gökkuşağı pastası hav hav!"'
+            }
+        ];
+
+        let currentCustomerIdx = 0;
+        let servedCount = 0;
+        let cakeIngredients = [];
+
+        // Kontroller (Klavye + Yukarı/Aşağı Butonlar + Ekrana Dokunup Sürükleme)
+        const keys = { up: false, down: false };
+        let pointerY = null;
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+            if (e.code === 'Space') triggerMagicBracelet();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+        });
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (currentStage !== 1) return;
+            initAudio();
+            pointerY = e.clientY;
+        });
+        canvas.addEventListener('pointermove', (e) => {
+            if (currentStage !== 1 || pointerY === null) return;
+            pointerY = e.clientY;
+        });
+        window.addEventListener('pointerup', () => {
+            pointerY = null;
+        });
+
+        function bindControl(id, keyName, actionFn) {
+            const btn = document.getElementById(id);
+            const onStart = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                initAudio();
+                if (keyName) keys[keyName] = true;
+                if (actionFn) actionFn();
+            };
+            const onEnd = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (keyName) keys[keyName] = false;
+            };
+            btn.addEventListener('touchstart', onStart, { passive: false });
+            btn.addEventListener('touchend', onEnd, { passive: false });
+            btn.addEventListener('mousedown', onStart);
+            btn.addEventListener('mouseup', onEnd);
+            btn.addEventListener('mouseleave', () => { if (keyName) keys[keyName] = false; });
+        }
+
+        bindControl('btnUp', 'up');
+        bindControl('btnDown', 'down');
+        bindControl('btnMagic', null, triggerMagicBracelet);
+
+        /* ============================================================================
+           1. AŞAMA: ŞEHİR KURTARMA GÖREVİ (AKICI YANA KAYAN UÇUŞ)
+           ============================================================================ */
+        function setupStage1() {
+            groundY = Math.max(330, canvas.height - 85);
+            player.x = Math.min(260, canvas.width * 0.28);
+            player.y = groundY - 140;
+            player.vy = 0;
+            player.magicTimer = 0;
+            pointerY = null;
+
+            companions.forEach((c, idx) => {
+                c.x = player.x - (idx + 1) * 42;
+                c.y = player.y;
+            });
+
+            catsRescued = 0;
+            flowersBloomed = 0;
+            prankstersStopped = 0;
+            sweetsCollected = 0;
+            stage1CompletedShown = false;
+            floatingPopups = [];
+            particles = [];
+
+            // Sahne boyunca yerleştirilmiş görev nesneleri
+            worldObjects = [
+                { type: 'flower', x: 520,  y: groundY - 22, done: false },
+                { type: 'sweet',  x: 680,  y: groundY - 160, emoji: '🍓', done: false },
+                { type: 'cat',    x: 880,  y: groundY - 195, done: false, parachuting: false, catY: groundY - 195 },
+                { type: 'prankster', x: 1120, y: groundY - 45, done: false, balloonY: groundY - 45 },
+                { type: 'flower', x: 1340, y: groundY - 22, done: false },
+                { type: 'sweet',  x: 1500, y: groundY - 180, emoji: '🌈', done: false },
+                { type: 'cat',    x: 1740, y: groundY - 205, done: false, parachuting: false, catY: groundY - 205 },
+                { type: 'flower', x: 1960, y: groundY - 22, done: false },
+                { type: 'prankster', x: 2180, y: groundY - 45, done: false, balloonY: groundY - 45 },
+                { type: 'sweet',  x: 2360, y: groundY - 150, emoji: '🍨', done: false },
+                { type: 'flower', x: 2560, y: groundY - 22, done: false },
+                { type: 'cat',    x: 2800, y: groundY - 195, done: false, parachuting: false, catY: groundY - 195 },
+                { type: 'prankster', x: 3040, y: groundY - 45, done: false, balloonY: groundY - 45 },
+                { type: 'flower', x: 3260, y: groundY - 22, done: false },
+                { type: 'sweet',  x: 3440, y: groundY - 170, emoji: '🍒', done: false }
+            ];
+
+            updateStage1HUD();
+        }
+
+        function updateStage1HUD() {
+            document.getElementById('catCount').textContent = `Kedi: ${catsRescued}/3`;
+            document.getElementById('flowerCount').textContent = `Sihir: ${flowersBloomed}/5`;
+            document.getElementById('pranksterCount').textContent = `Şakacı: ${prankstersStopped}/3`;
+            document.getElementById('sweetCount').textContent = `Malzeme: ${sweetsCollected}`;
+        }
+
+        function addFloatingPopup(x, y, text, color = '#be185d') {
+            floatingPopups.push({ x, y, text, color, life: 1.0 });
+        }
+
+        function spawnSparkles(x, y, color, count = 16) {
+            for (let i = 0; i < count; i++) {
+                const a = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+                const sp = 2 + Math.random() * 4.5;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(a) * sp,
+                    vy: Math.sin(a) * sp - 1,
+                    life: 1,
+                    color,
+                    size: 4 + Math.random() * 4
+                });
+            }
+        }
+
+        function triggerMagicBracelet() {
+            if (currentStage !== 1) return;
+            player.magicTimer = 28;
+            if (selectedHero === 4) {
+                sfxMeow();
+            } else {
+                sfxMagic();
+            }
+
+            const burstColor = selectedHero === 4 ? '#facc15' : (selectedHero === 3 ? '#ef4444' : '#f472b6');
+            spawnSparkles(player.x, player.y, '#facc15', 22);
+            spawnSparkles(player.x, player.y, burstColor, 16);
+
+            const magicRange = (selectedHero === 3 || selectedHero === 4) ? 260 : 210;
+
+            worldObjects.forEach(obj => {
+                if (obj.done) return;
+                const dist = Math.hypot(player.x - obj.x, player.y - obj.y);
+                if (dist < magicRange) {
+                    if (obj.type === 'flower') {
+                        obj.done = true;
+                        flowersBloomed++;
+                        sfxRescue();
+                        spawnSparkles(obj.x, obj.y - 15, '#34d399', 20);
+                        addFloatingPopup(obj.x, obj.y - 45, 'Harika Sihir! 🌸', '#059669');
+                    } else if (obj.type === 'prankster') {
+                        obj.done = true;
+                        prankstersStopped++;
+                        sfxPop();
+                        spawnSparkles(obj.x, obj.y, '#c084fc', 24);
+                        addFloatingPopup(obj.x, obj.y - 45, 'Balon Oldu! 🎈', '#7e22ce');
+                    } else if (obj.type === 'cat') {
+                        obj.done = true;
+                        obj.parachuting = true;
+                        catsRescued++;
+                        sfxMeow();
+                        spawnSparkles(obj.x, obj.y, '#fbbf24', 24);
+                        addFloatingPopup(obj.x, obj.y - 45, 'Kedi Kurtarıldı! 🐱', '#d97706');
+                    }
+                }
+            });
+
+            updateStage1HUD();
+            checkStage1Completion();
+        }
+
+        function checkStage1Completion() {
+            if (!stage1CompletedShown && catsRescued >= 3 && flowersBloomed >= 5 && prankstersStopped >= 3) {
+                stage1CompletedShown = true;
+                sfxFanfare();
+                setTimeout(() => {
+                    document.getElementById('stageTransitionModal').classList.remove('hidden');
+                }, 600);
+            }
+        }
+
+        function updateStage1() {
+            const currentSpeed = (selectedHero === 0 || selectedHero === 1 || selectedHero === 3) ? 3.8 : 3.2;
+
+            // Yukarı-aşağı uçuş kontrolü
+            if (pointerY !== null) {
+                const dy = pointerY - player.y;
+                player.vy = dy * 0.14;
+                if (player.vy < -7.5) player.vy = -7.5;
+                if (player.vy > 7.5) player.vy = 7.5;
+            } else {
+                if (keys.up) {
+                    player.vy -= 0.95;
+                    if (player.vy < -7.2) player.vy = -7.2;
+                } else if (keys.down) {
+                    player.vy += 0.95;
+                    if (player.vy > 7.2) player.vy = 7.2;
+                } else {
+                    player.vy *= 0.85;
+                }
+            }
+
+            player.y += player.vy;
+            if (player.y < 85) { player.y = 85; player.vy = 0; }
+            if (player.y > groundY - 56) { player.y = groundY - 56; player.vy = 0; }
+
+            if (player.magicTimer > 0) player.magicTimer--;
+
+            // Arkadan uçan pelerin parıltısı
+            if (Math.random() < 0.35) {
+                particles.push({
+                    x: player.x - 22,
+                    y: player.y + 12,
+                    vx: -2.2,
+                    vy: (Math.random() - 0.5) * 1.5,
+                    life: 0.75,
+                    color: selectedHero === 4 ? '#facc15' : '#f472b6',
+                    size: 3.5
+                });
+            }
+
+            // 4 Takım arkadaşı kuzen dalgalanarak yanında uçar
+            companions.forEach((comp, idx) => {
+                comp.x = player.x - (idx + 1) * 42;
+                const targetY = player.y + Math.sin(globalTime * 3.5 + idx * 0.9) * 12;
+                comp.y += (targetY - comp.y) * 0.12;
+            });
+
+            // Sahne nesnelerini sola kaydır (sonsuz akıcı uçuş)
+            worldObjects.forEach(obj => {
+                obj.x -= currentSpeed;
+
+                // Paraşütle güvenle yere inen kedi animasyonu
+                if (obj.type === 'cat' && obj.parachuting && obj.catY < groundY - 16) {
+                    obj.catY += 1.6;
+                }
+
+                // Gökyüzüne yükselen parti balonu animasyonu
+                if (obj.type === 'prankster' && obj.done && obj.balloonY > -60) {
+                    obj.balloonY -= 2.2;
+                }
+
+                // Yakından geçerken otomatik kurtarma / toplama kolaylığı
+                if (!obj.done) {
+                    const dist = Math.hypot(player.x - obj.x, player.y - obj.y);
+
+                    // Tatlı mıknatısı (Unicorn Prensesi)
+                    if (obj.type === 'sweet' && selectedHero === 0 && dist < 240) {
+                        obj.x += (player.x - obj.x) * 0.1;
+                        obj.y += (player.y - obj.y) * 0.1;
+                    }
+
+                    if (obj.type === 'sweet' && dist < 72) {
+                        obj.done = true;
+                        sweetsCollected++;
+                        sfxMagic();
+                        spawnSparkles(obj.x, obj.y, '#ec4899', 16);
+                        addFloatingPopup(obj.x, obj.y - 30, 'Tatlı Malzeme! 🍓', '#db2777');
+                        updateStage1HUD();
+                    } else if (obj.type === 'cat' && dist < 85) {
+                        obj.done = true;
+                        obj.parachuting = true;
+                        catsRescued++;
+                        sfxMeow();
+                        spawnSparkles(obj.x, obj.y, '#fbbf24', 22);
+                        addFloatingPopup(obj.x, obj.y - 45, 'Kedi Kurtarıldı! 🐱', '#d97706');
+                        updateStage1HUD();
+                        checkStage1Completion();
+                    }
+                }
+
+                // Ekrandan çıkan tamamlanmamış görevleri tekrar ileriye döngüye al (çocuk hiç takılmaz!)
+                if (obj.x < -140) {
+                    obj.x = Math.max(canvas.width + 180, 1400) + Math.random() * 400;
+                }
+            });
+
+            // Yüzen yazı bildirimleri
+            for (let i = floatingPopups.length - 1; i >= 0; i--) {
+                const fp = floatingPopups[i];
+                fp.y -= 1.2;
+                fp.life -= 0.02;
+                if (fp.life <= 0) floatingPopups.splice(i, 1);
+            }
+
+            // Parçacıklar
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.03;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function drawStage1Scene() {
+            const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            sky.addColorStop(0, '#7dd3fc');
+            sky.addColorStop(0.55, '#fbcfe8');
+            sky.addColorStop(1, '#fef3c7');
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Arka Planda Renkli Şehir Evleri
+            const cityColors = ['#f9a8d4', '#c4b5fd', '#93c5fd', '#fcd34d', '#6ee7b7'];
+            const shift = (globalTime * 45) % 240;
+            for (let i = -1; i < Math.ceil(canvas.width / 240) + 2; i++) {
+                const bx = i * 240 - shift;
+                const bh = 125 + (Math.abs(i) % 4) * 40;
+                ctx.fillStyle = cityColors[Math.abs(i) % cityColors.length];
+                ctx.beginPath();
+                ctx.roundRect(bx, groundY - bh, 115, bh, [18, 18, 0, 0]);
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+                for (let wy = groundY - bh + 22; wy < groundY - 25; wy += 32) {
+                    ctx.fillRect(bx + 22, wy, 22, 18);
+                    ctx.fillRect(bx + 68, wy, 22, 18);
+                }
+            }
+
+            // Yeşil Park Çimeni
+            const grass = ctx.createLinearGradient(0, groundY, 0, canvas.height);
+            grass.addColorStop(0, '#4ade80');
+            grass.addColorStop(1, '#16a34a');
+            ctx.fillStyle = grass;
+            ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+
+            // Dünya Nesneleri (Ağaçta Kediler, Solmuş Çiçekler, Şakacılar, Malzemeler)
+            worldObjects.forEach((obj, idx) => {
+                if (obj.type === 'cat') {
+                    // Ağaç
+                    ctx.fillStyle = '#92400e';
+                    ctx.fillRect(obj.x - 16, groundY - 190, 32, 190);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.beginPath();
+                    ctx.arc(obj.x, groundY - 205, 68, 0, Math.PI * 2);
+                    ctx.arc(obj.x - 42, groundY - 180, 48, 0, Math.PI * 2);
+                    ctx.arc(obj.x + 42, groundY - 180, 48, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.font = '38px Fredoka, sans-serif';
+                    ctx.textAlign = 'center';
+                    if (!obj.done) {
+                        const bob = Math.sin(globalTime * 4 + idx) * 4;
+                        ctx.fillText('🐱', obj.x, obj.y + bob);
+                        ctx.font = 'bold 14px Fredoka, sans-serif';
+                        ctx.fillStyle = '#be185d';
+                        ctx.fillText('KEDİ KURTAR!', obj.x, obj.y - 36 + bob);
+                    } else {
+                        // Paraşüt ile yere süzülen kedi
+                        if (obj.catY < groundY - 18) {
+                            ctx.fillStyle = '#f472b6';
+                            ctx.beginPath();
+                            ctx.arc(obj.x, obj.catY - 34, 20, Math.PI, 0);
+                            ctx.fill();
+                        }
+                        ctx.fillText('😻', obj.x, obj.catY);
+                    }
+                } else if (obj.type === 'flower') {
+                    ctx.font = '38px Fredoka, sans-serif';
+                    ctx.textAlign = 'center';
+                    if (!obj.done) {
+                        ctx.fillText('🥀', obj.x, obj.y);
+                        ctx.font = 'bold 14px Fredoka, sans-serif';
+                        ctx.fillStyle = '#6b21a8';
+                        ctx.fillText('✨ SİHİR YAP!', obj.x, obj.y - 34);
+                    } else {
+                        const sway = Math.sin(globalTime * 3 + idx) * 3;
+                        ctx.fillText('🌺', obj.x + sway, obj.y);
+                    }
+                } else if (obj.type === 'prankster') {
+                    ctx.font = '42px Fredoka, sans-serif';
+                    ctx.textAlign = 'center';
+                    if (!obj.done) {
+                        const jump = Math.abs(Math.sin(globalTime * 4 + idx)) * 18;
+                        ctx.fillText('👾', obj.x, obj.y - jump);
+                        ctx.font = 'bold 14px Fredoka, sans-serif';
+                        ctx.fillStyle = '#7e22ce';
+                        ctx.fillText('ŞAKACIYI YAKALA!', obj.x, obj.y - 44 - jump);
+                    } else {
+                        ctx.fillText('🎈', obj.x, obj.balloonY);
+                    }
+                } else if (obj.type === 'sweet' && !obj.done) {
+                    const floatY = obj.y + Math.sin(globalTime * 3 + idx) * 8;
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+                    ctx.beginPath();
+                    ctx.arc(obj.x, floatY - 12, 24, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.font = '34px Fredoka, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(obj.emoji, obj.x, floatY);
+                }
+            });
+
+            // Sihirli Bileklik Dalga Efekti
+            if (player.magicTimer > 0) {
+                const radius = (28 - player.magicTimer) * 7.5;
+                ctx.save();
+                ctx.strokeStyle = `rgba(250, 204, 21, ${player.magicTimer / 28})`;
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, radius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 4 Takım Arkadaşı Kuzen
+            const others = [0, 1, 2, 3, 4].filter(i => i !== selectedHero);
+            companions.forEach((c, idx) => {
+                drawHeroCharacter(ctx, others[idx], c.x, c.y, 0.92, 1, true, player.magicTimer > 0, globalTime);
+            });
+
+            // Seçilen Lider Kuzen
+            drawHeroCharacter(ctx, selectedHero, player.x, player.y, 1.12, 1, true, player.magicTimer > 0, globalTime);
+
+            // Parçacıklar ve Yüzen Bildirimler
+            particles.forEach(pt => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, pt.life);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            floatingPopups.forEach(fp => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, fp.life);
+                ctx.font = 'bold 20px Fredoka, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(fp.text, fp.x + 2, fp.y + 2);
+                ctx.fillStyle = fp.color;
+                ctx.fillText(fp.text, fp.x, fp.y);
+                ctx.restore();
+            });
+        }
+
+        /* ============================================================================
+           2. AŞAMA: SİHİRLİ PASTA AKADEMİSİ (5 KUZEN TEZGAHTA)
+           ============================================================================ */
+        function setupStage2() {
+            currentCustomerIdx = 0;
+            cakeIngredients = [];
+            particles = [];
+            loadCustomerUI();
+        }
+
+        function loadCustomerUI() {
+            const cust = customers[currentCustomerIdx];
+            document.getElementById('servedCount').textContent = `İkram Edilen: ${servedCount}`;
+            document.getElementById('customerEmoji').textContent = cust.emoji;
+            document.getElementById('customerName').textContent = cust.name;
+            document.getElementById('customerOrderText').textContent = cust.orderText;
+        }
+
+        function addIngredient(type) {
+            if (currentStage !== 2) return;
+            initAudio();
+            sfxMagic();
+            if (!cakeIngredients.includes(type)) {
+                cakeIngredients.push(type);
+            }
+            spawnSparkles(canvas.width / 2, canvas.height * 0.55, '#f472b6', 22);
+
+            const messages = {
+                rainbowLayer: 'Harika! Gökkuşağı kek katı eklendi! 🌈',
+                magicCream: 'Nefis! Pembe sihirli krema sürüldü! 🧁',
+                iceCream: 'Süper! Gökkuşağı dondurma topu konuldu! 🍨',
+                strawberry: 'Muhteşem! Çilekler ve yıldızlarla süslendi! 🍓'
+            };
+            document.getElementById('bakeryMessage').textContent = messages[type];
+        }
+
+        function clearCake() {
+            cakeIngredients = [];
+            sfxPop();
+            document.getElementById('bakeryMessage').textContent = 'Pasta tabağı tertemiz oldu, yeniden süsleyelim! 🎂';
+        }
+
+        function serveDessert() {
+            if (currentStage !== 2) return;
+            if (cakeIngredients.length === 0) {
+                playTone(320, 'sine', 0.2, 0, 0.14);
+                document.getElementById('bakeryMessage').textContent = 'Önce aşağıdaki butonlarla pastayı süsleyelim! 🎂';
+                return;
+            }
+
+            sfxFanfare();
+            servedCount++;
+            spawnSparkles(canvas.width / 2, canvas.height * 0.50, '#facc15', 40);
+            spawnSparkles(canvas.width / 2, canvas.height * 0.50, '#ec4899', 30);
+
+            document.getElementById('bakeryMessage').textContent = 'NEFİS OLDU! ⭐ Sevimli dostumuz çok sevindi!';
+            document.getElementById('servedCount').textContent = `İkram Edilen: ${servedCount}`;
+
+            setTimeout(() => {
+                cakeIngredients = [];
+                currentCustomerIdx = (currentCustomerIdx + 1) % customers.length;
+                loadCustomerUI();
+            }, 1300);
+        }
+
+        function drawStage2Scene() {
+            const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            bg.addColorStop(0, '#fce7f3');
+            bg.addColorStop(0.5, '#fae8ff');
+            bg.addColorStop(1, '#fef3c7');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Tatlı Bayrak Süsleri
+            const bannerColors = ['#f472b6', '#a855f7', '#38bdf8', '#facc15', '#ef4444'];
+            for (let bx = 0; bx < canvas.width; bx += 45) {
+                ctx.fillStyle = bannerColors[(bx / 45) % bannerColors.length];
+                ctx.beginPath();
+                ctx.moveTo(bx, 60);
+                ctx.lineTo(bx + 45, 60);
+                ctx.lineTo(bx + 22.5, 88);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            const cx = canvas.width / 2;
+            const tableY = canvas.height * 0.65;
+
+            // 5 Süper Kahraman Kuzen Pastane Tezgahının Arkasında Yan Yana!
+            const heroScale = Math.min(1.0, canvas.width / 620);
+            drawHeroCharacter(ctx, 0, cx - 190 * heroScale, tableY - 52 * heroScale, heroScale, 1, false, false, globalTime);
+            drawHeroCharacter(ctx, 1, cx - 95 * heroScale,  tableY - 56 * heroScale, heroScale * 1.02, 1, false, true, globalTime);
+            drawHeroCharacter(ctx, 2, cx,                  tableY - 58 * heroScale, heroScale * 1.02, 1, false, false, globalTime);
+            drawHeroCharacter(ctx, 3, cx + 95 * heroScale,  tableY - 56 * heroScale, heroScale * 1.02, -1, false, true, globalTime);
+            drawHeroCharacter(ctx, 4, cx + 190 * heroScale, tableY - 52 * heroScale, heroScale, -1, false, true, globalTime);
+
+            // Pembe Pastane Tezgahı
+            ctx.fillStyle = '#f9a8d4';
+            ctx.beginPath();
+            ctx.roundRect(cx - 240, tableY, 480, 140, 28);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 5;
+            ctx.stroke();
+
+            // Altın Pasta Tabağı
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.ellipse(cx, tableY + 12, 115, 22, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Temel Pasta Keki
+            ctx.fillStyle = '#fbcfe8';
+            ctx.beginPath();
+            ctx.roundRect(cx - 75, tableY - 38, 150, 46, 14);
+            ctx.fill();
+            ctx.strokeStyle = '#f472b6';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            let topY = tableY - 38;
+
+            if (cakeIngredients.includes('rainbowLayer')) {
+                const rbCols = ['#f43f5e', '#fb923c', '#facc15', '#4ade80', '#38bdf8', '#a855f7'];
+                rbCols.forEach((col, i) => {
+                    ctx.fillStyle = col;
+                    ctx.fillRect(cx - 65, topY - 36 + i * 6, 130, 6);
+                });
+                topY -= 36;
+            }
+
+            if (cakeIngredients.includes('magicCream')) {
+                ctx.fillStyle = '#f472b6';
+                ctx.beginPath();
+                ctx.roundRect(cx - 70, topY - 14, 140, 16, 8);
+                ctx.fill();
+                topY -= 14;
+            }
+
+            if (cakeIngredients.includes('iceCream')) {
+                ctx.fillStyle = '#e0f2fe';
+                ctx.beginPath();
+                ctx.arc(cx - 32, topY - 12, 18, 0, Math.PI * 2);
+                ctx.arc(cx + 32, topY - 12, 18, 0, Math.PI * 2);
+                ctx.arc(cx, topY - 16, 22, 0, Math.PI * 2);
+                ctx.fill();
+                topY -= 24;
+            }
+
+            if (cakeIngredients.includes('strawberry')) {
+                ctx.font = '28px Fredoka, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('🍓🦄🍓', cx, topY - 4);
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.life -= 0.025;
+                if (pt.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, pt.life);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        /* ============================================================================
+           ANA DÖNGÜ VE EKRAN GEÇİŞLERİ
+           ============================================================================ */
+        function mainLoop() {
+            globalTime += 0.04;
+            if (currentStage === 0) {
+                drawStartGroupBanner();
+            } else if (currentStage === 1) {
+                updateStage1();
+                drawStage1Scene();
+            } else if (currentStage === 2) {
+                drawStage2Scene();
+            }
+            requestAnimationFrame(mainLoop);
+        }
+
+        function selectHero(idx) {
+            selectedHero = idx;
+            for (let i = 0; i < 5; i++) {
+                const card = document.getElementById(`card-${i}`);
+                if (card) card.classList.toggle('selected', i === idx);
+            }
+            if (idx === 4) {
+                sfxMeow();
+            } else {
+                playTone(540 + idx * 110, 'sine', 0.15, 0, 0.14);
+            }
+        }
+
+        function startGame(stageNum) {
+            initAudio();
+            sfxMagic();
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+
+            if (stageNum === 1) {
+                enterStage1();
+            } else {
+                enterStage2();
+            }
+        }
+
+        function enterStage1() {
+            currentStage = 1;
+            document.getElementById('stageTransitionModal').classList.add('hidden');
+            document.getElementById('stage1Hud').classList.remove('hidden');
+            document.getElementById('stage2Hud').classList.add('hidden');
+            document.getElementById('stage1Controls').classList.remove('hidden');
+            document.getElementById('stage2UI').classList.add('hidden');
+            document.getElementById('switchStageBtn').textContent = 'PASTA ATÖLYESİNE GEÇ 🎂';
+            setupStage1();
+        }
+
+        function enterStage2() {
+            currentStage = 2;
+            document.getElementById('stageTransitionModal').classList.add('hidden');
+            document.getElementById('stage1Hud').classList.add('hidden');
+            document.getElementById('stage2Hud').classList.remove('hidden');
+            document.getElementById('stage1Controls').classList.add('hidden');
+            document.getElementById('stage2UI').classList.remove('hidden');
+            document.getElementById('switchStageBtn').textContent = '🏙️ ŞEHRE DÖN';
+            setupStage2();
+        }
+
+        function toggleStageManually() {
+            if (currentStage === 1) {
+                enterStage2();
+            } else {
+                enterStage1();
+            }
+        }
+
+        function openMenu() {
+            currentStage = 0;
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('stage1Controls').classList.add('hidden');
+            document.getElementById('stage2UI').classList.add('hidden');
+            document.getElementById('startScreen').classList.remove('hidden');
+            renderHeroPreviews();
+        }
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            groundY = Math.max(330, canvas.height - 85);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        window.onload = function () {
+            resizeCanvas();
+            renderHeroPreviews();
+            mainLoop();
+        };
+    </script>
+</body>
+</html>
